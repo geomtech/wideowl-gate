@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wideowl.com/schemas/wideowl-v1.schema.json",
+  "title": "WideOwl repository configuration (.wideowl.yaml)",
+  "description": "Version 1 of the in-repository WideOwl configuration: which product a repository builds and the CI gate policy applied to its releases. It never holds secrets: the API key is read from the WIDEOWL_API_KEY environment variable only. A passing gate means the release met these thresholds; it is not a conformity assessment under Regulation (EU) 2024/2847.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "organization", "product"],
+  "properties": {
+    "version": {
+      "description": "Configuration format version.",
+      "const": 1
+    },
+    "organization": {
+      "description": "Organization ID (shown on the API keys page). Not a secret.",
+      "$ref": "#/$defs/uuid"
+    },
+    "product": {
+      "description": "Product ID (shown in the product's URL). Not a secret.",
+      "$ref": "#/$defs/uuid"
+    },
+    "api_url": {
+      "description": "API base URL, for example https://wideowl.com/api. The WIDEOWL_API_URL environment variable overrides it. HTTPS only; credentials in the URL are refused.",
+      "type": "string",
+      "maxLength": 300,
+      "pattern": "^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$"
+    },
+    "gate": { "$ref": "#/$defs/gate" }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "gate": {
+      "description": "CI gate policy. Findings with a VEX status of not_affected or fixed never fail the gate. Findings with an approved, unexpired risk acceptance fail only on an exploitation signal, unless risk_acceptance_waives_exploitation is true. Exceptions are recorded in WideOwl (VEX statements and risk acceptances, which are audited and approved), never in this file.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fail_on": { "$ref": "#/$defs/failOn" },
+        "risk_acceptance_waives_exploitation": {
+          "description": "When true, an approved, unexpired risk acceptance also waives the exploitation rule.",
+          "type": "boolean",
+          "default": false
+        },
+        "wait_for_matching": {
+          "description": "How long to wait for vulnerability matching of the release's SBOMs to finish, as a number of seconds (s) or minutes (m). At most 60m. The --timeout flag bounds the whole run.",
+          "type": "string",
+          "pattern": "^[0-9]{1,4}(s|m)$",
+          "default": "5m"
+        }
+      }
+    },
+    "failOn": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "severity": {
+          "description": "Fail on open findings at or above this CVSS qualitative rating. off disables the rule.",
+          "enum": ["critical", "high", "medium", "low", "off"],
+          "default": "high"
+        },
+        "unknown_severity": {
+          "description": "Also fail on open findings without any severity data (no CVSS score and no advisory database rating) when the severity rule is on.",
+          "type": "boolean",
+          "default": false
+        },
+        "exploitation": {
+          "description": "signal: fail on a CISA KEV listing or on your organization's determination that the vulnerability is actively exploited. determined: fail only on your organization's determination. A KEV listing is a signal, not evidence that this product is exploited. off disables the rule.",
+          "enum": ["signal", "determined", "off"],
+          "default": "signal"
+        },
+        "overdue": {
+          "description": "Fail on open findings past their remediation due date.",
+          "type": "boolean",
+          "default": true
+        },
+        "untriaged_after_days": {
+          "description": "Fail on open findings still without a VEX decision (under_investigation) this many days after they were first detected. null disables the rule.",
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 365,
+          "default": null
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,37 @@
+# Tag vX.Y.Z publishes signed archives for every platform and moves the major tag (v0, v1, ...)
+# that workflows reference with `uses: geomtech/wideowl-gate@v0`.
+name: Release
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create the release and move the major tag
+      id-token: write   # cosign keyless signing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: The action must install the release being tagged
+        run: |
+          want="default: ${GITHUB_REF_NAME}"
+          grep -A3 '^  gate-version:' action.yml | grep -q "$want" || { echo "::error::action.yml gate-version default is not ${GITHUB_REF_NAME}"; exit 1; }
+      - run: go vet ./... && go test -count=1 ./...
+      - run: scripts/build.sh "$GITHUB_REF_NAME" dist
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign the checksums (keyless, GitHub OIDC)
+        run: cosign sign-blob --yes --bundle dist/checksums.txt.sigstore.json dist/checksums.txt
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+      - name: Move the major tag
+        run: |
+          major="${GITHUB_REF_NAME%%.*}"
+          git tag -f "$major" "$GITHUB_REF_NAME"
+          git push -f origin "refs/tags/$major"

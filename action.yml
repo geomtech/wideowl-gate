@@ -1,0 +1,100 @@
+# WideOwl gate GitHub Action. Published from the public wideowl-gate repository (see README.md);
+# this copy is the source of truth and is tested from the application repository.
+name: WideOwl gate
+description: Fail the workflow when a release breaks the vulnerability policy in .wideowl.yaml.
+author: GeomTech
+branding:
+  icon: shield
+  color: blue
+inputs:
+  api-key:
+    description: WideOwl API key with the data:read scope. Pass it from a secret.
+    required: true
+  api-url:
+    description: API base URL, for example https://wideowl.com/api. Defaults to api_url in .wideowl.yaml.
+    required: false
+    default: ""
+  release-version:
+    description: Release version to evaluate. Defaults to the tag name without a leading "v" when the workflow runs for a tag.
+    required: false
+    default: ""
+  release-id:
+    description: Release ID to evaluate, instead of release-version.
+    required: false
+    default: ""
+  config:
+    description: Path of the configuration file.
+    required: false
+    default: .wideowl.yaml
+  timeout:
+    description: Time limit for the whole run (Go duration, for example 15m).
+    required: false
+    default: 15m
+  gate-version:
+    description: wideowl-gate release to download.
+    required: false
+    default: v0.1.0
+  download-repository:
+    description: Repository whose releases hold the wideowl-gate binaries. Defaults to the repository of this action.
+    required: false
+    default: ""
+outputs:
+  result:
+    description: pass, fail or error.
+    value: ${{ steps.gate.outputs.result }}
+  exit-code:
+    description: 0 pass, 1 policy failure, 2 invalid configuration, 3 API error, 4 timeout.
+    value: ${{ steps.gate.outputs.exit-code }}
+  violations:
+    description: Number of policy violations.
+    value: ${{ steps.gate.outputs.violations }}
+runs:
+  using: composite
+  steps:
+    - name: Install wideowl-gate
+      shell: bash
+      env:
+        GATE_VERSION: ${{ inputs.gate-version }}
+        GATE_REPO: ${{ inputs.download-repository || github.action_repository }}
+      run: |
+        set -euo pipefail
+        case "$GATE_VERSION" in v[0-9]*) ;; *) echo "::error::gate-version must look like v1.2.3"; exit 2 ;; esac
+        case "$RUNNER_OS/$RUNNER_ARCH" in
+          Linux/X64) target=linux_amd64 ;; Linux/ARM64) target=linux_arm64 ;;
+          macOS/X64) target=darwin_amd64 ;; macOS/ARM64) target=darwin_arm64 ;;
+          Windows/X64) target=windows_amd64 ;;
+          *) echo "::error::Unsupported runner $RUNNER_OS/$RUNNER_ARCH"; exit 2 ;;
+        esac
+        ext=tar.gz; [ "$RUNNER_OS" = Windows ] && ext=zip
+        name="wideowl-gate_${GATE_VERSION}_${target}"
+        dir="$RUNNER_TEMP/wideowl-gate"
+        mkdir -p "$dir" && cd "$dir"
+        base="https://github.com/${GATE_REPO}/releases/download/${GATE_VERSION}"
+        curl -sSfL --retry 3 -o "$name.$ext" "$base/$name.$ext"
+        curl -sSfL --retry 3 -o checksums.txt "$base/checksums.txt"
+        grep " $name.$ext\$" checksums.txt | sha256sum -c -
+        if [ "$ext" = zip ]; then unzip -q "$name.zip"; else tar xzf "$name.tar.gz"; fi
+        echo "WIDEOWL_GATE_BIN=$dir/$name/wideowl-gate" >> "$GITHUB_ENV"
+    - name: Evaluate the release
+      id: gate
+      shell: bash
+      env:
+        WIDEOWL_API_KEY: ${{ inputs.api-key }}
+        INPUT_API_URL: ${{ inputs.api-url }}
+        INPUT_RELEASE_VERSION: ${{ inputs.release-version }}
+        INPUT_RELEASE_ID: ${{ inputs.release-id }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_TIMEOUT: ${{ inputs.timeout }}
+      run: |
+        set -euo pipefail
+        args=(check --config "$INPUT_CONFIG" --timeout "$INPUT_TIMEOUT")
+        if [ -n "$INPUT_API_URL" ]; then export WIDEOWL_API_URL="$INPUT_API_URL"; fi
+        if [ -n "$INPUT_RELEASE_ID" ]; then
+          args+=(--release-id "$INPUT_RELEASE_ID")
+        elif [ -n "$INPUT_RELEASE_VERSION" ]; then
+          args+=(--release-version "$INPUT_RELEASE_VERSION")
+        elif [ "${GITHUB_REF_TYPE:-}" = tag ]; then
+          args+=(--release-version "${GITHUB_REF_NAME#v}")
+        fi
+        bin="$WIDEOWL_GATE_BIN"; [ "$RUNNER_OS" = Windows ] && bin="$bin.exe"
+        "$bin" "${args[@]}"
