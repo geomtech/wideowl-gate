@@ -12,6 +12,7 @@ version="${1:?usage: build.sh <version> [out-dir]}"
 out="${2:-$ROOT/dist}"
 case "$version" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "version must look like v1.2.3" >&2; exit 2 ;; esac
 rm -rf "$out" && mkdir -p "$out"
+out="$(cd "$out" && pwd)" # archives are written from another directory
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
