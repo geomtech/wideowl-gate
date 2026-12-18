@@ -106,7 +106,7 @@ workflow:
 
 ```sh
 cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json \
-  --certificate-identity "https://github.com/geomtech/wideowl-gate/.github/workflows/release.yml@refs/tags/v0.1.0" \
+  --certificate-identity-regexp '^https://github\.com/geomtech/wideowl-gate/\.github/workflows/release\.yml@refs/(heads/main|tags/v[0-9.]+)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 sha256sum --ignore-missing -c checksums.txt
 ```
