@@ -1,7 +1,7 @@
 # WideOwl gate GitHub Action. Published from the public wideowl-gate repository (see README.md);
 # this copy is the source of truth and is tested from the application repository.
 name: WideOwl gate
-description: Fail the workflow when a release breaks the vulnerability policy in .wideowl.yaml.
+description: Fail the workflow when a release breaks the policy in .wideowl.yaml, and show developers what to fix.
 author: GeomTech
 branding:
   icon: shield
@@ -22,6 +22,31 @@ inputs:
     description: Release ID to evaluate, instead of release-version.
     required: false
     default: ""
+  base-release-version:
+    description: Diff mode. Compare with this release and fail only on findings the evaluated release adds.
+    required: false
+    default: ""
+  base-release-id:
+    description: Diff mode. Compare with this release ID instead of base-release-version.
+    required: false
+    default: ""
+  diff:
+    description: >-
+      auto (default) compares pull requests with the product's most recent release whose status is
+      released, unless a base release is given; true does so for every event; false evaluates every
+      open finding.
+    required: false
+    default: auto
+  comment:
+    description: >-
+      true (default) creates or updates one comment on the pull request with what breaks the
+      policy and how to fix it. Needs "pull-requests: write" in the workflow's permissions.
+    required: false
+    default: "true"
+  github-token:
+    description: Token used for the pull request comment.
+    required: false
+    default: ${{ github.token }}
   config:
     description: Path of the configuration file.
     required: false
@@ -33,7 +58,7 @@ inputs:
   gate-version:
     description: wideowl-gate release to download.
     required: false
-    default: v0.1.0
+    default: v0.2.0
   download-repository:
     description: Repository whose releases hold the wideowl-gate binaries. Defaults to the repository of this action.
     required: false
@@ -48,6 +73,9 @@ outputs:
   violations:
     description: Number of policy violations.
     value: ${{ steps.gate.outputs.violations }}
+  sarif-file:
+    description: Path of the SARIF report, for github/codeql-action/upload-sarif.
+    value: ${{ steps.gate.outputs.sarif-file }}
 runs:
   using: composite
   steps:
@@ -85,9 +113,15 @@ runs:
         INPUT_RELEASE_ID: ${{ inputs.release-id }}
         INPUT_CONFIG: ${{ inputs.config }}
         INPUT_TIMEOUT: ${{ inputs.timeout }}
+        INPUT_BASE_RELEASE_VERSION: ${{ inputs.base-release-version }}
+        INPUT_BASE_RELEASE_ID: ${{ inputs.base-release-id }}
+        INPUT_DIFF: ${{ inputs.diff }}
+        INPUT_COMMENT: ${{ inputs.comment }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
         set -euo pipefail
-        args=(check --config "$INPUT_CONFIG" --timeout "$INPUT_TIMEOUT")
+        sarif="$RUNNER_TEMP/wideowl-gate.sarif"
+        args=(check --config "$INPUT_CONFIG" --timeout "$INPUT_TIMEOUT" --sarif "$sarif")
         if [ -n "$INPUT_API_URL" ]; then export WIDEOWL_API_URL="$INPUT_API_URL"; fi
         if [ -n "$INPUT_RELEASE_ID" ]; then
           args+=(--release-id "$INPUT_RELEASE_ID")
@@ -96,5 +130,27 @@ runs:
         elif [ "${GITHUB_REF_TYPE:-}" = tag ]; then
           args+=(--release-version "${GITHUB_REF_NAME#v}")
         fi
+        if [ -n "$INPUT_BASE_RELEASE_ID" ]; then
+          args+=(--base-release-id "$INPUT_BASE_RELEASE_ID")
+        elif [ -n "$INPUT_BASE_RELEASE_VERSION" ]; then
+          args+=(--base-release-version "$INPUT_BASE_RELEASE_VERSION")
+        else
+          case "$INPUT_DIFF" in
+            true) args+=(--base-latest) ;;
+            auto) case "${GITHUB_EVENT_NAME:-}" in pull_request|pull_request_target) args+=(--base-latest) ;; esac ;;
+            false) ;;
+            *) echo "::error::diff must be auto, true or false"; exit 2 ;;
+          esac
+        fi
+        case "$INPUT_COMMENT" in
+          true) args+=(--comment auto) ;;
+          false) args+=(--comment off) ;;
+          *) echo "::error::comment must be true or false"; exit 2 ;;
+        esac
         bin="$WIDEOWL_GATE_BIN"; [ "$RUNNER_OS" = Windows ] && bin="$bin.exe"
+        set +e
         "$bin" "${args[@]}"
+        code=$?
+        set -e
+        if [ -f "$sarif" ]; then echo "sarif-file=$sarif" >> "$GITHUB_OUTPUT"; fi
+        exit "$code"

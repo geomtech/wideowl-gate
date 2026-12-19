@@ -11,18 +11,24 @@ import (
 type Finding struct {
 	ID              string   `json:"id"`
 	VulnerabilityID string   `json:"vulnerabilityId"`
+	Summary         *string  `json:"summary"`
 	Aliases         []string `json:"aliases"`
 	Status          string   `json:"status"`
 	Component       struct {
-		Name    string `json:"name"`
-		Version string `json:"version"`
-		Purl    string `json:"purl"`
+		Name      string `json:"name"`
+		Version   string `json:"version"`
+		Purl      string `json:"purl"`
+		Ecosystem string `json:"ecosystem"`
 	} `json:"component"`
 	FixedVersions []string `json:"fixedVersions"`
 	Signals       struct {
-		Severity                string `json:"severity"`
-		Kev                     bool   `json:"kev"`
-		Article14ReviewRequired bool   `json:"article14ReviewRequired"`
+		Severity string `json:"severity"`
+		Cvss     *struct {
+			Version string  `json:"version"`
+			Score   float64 `json:"score"`
+		} `json:"cvss"`
+		Kev                     bool `json:"kev"`
+		Article14ReviewRequired bool `json:"article14ReviewRequired"`
 	} `json:"signals"`
 	Vex struct {
 		Status string `json:"status"`
@@ -42,6 +48,7 @@ const (
 	RuleOverdue      = "overdue"
 	RuleUntriaged    = "untriaged"
 	RuleNoSBOM       = "no_sbom"
+	RuleLicense      = "license"
 )
 
 // Violation is one reason the gate fails.
@@ -51,7 +58,14 @@ type Violation struct {
 	Vuln      string `json:"vulnerabilityId,omitempty"`
 	Component string `json:"component,omitempty"`
 	Severity  string `json:"severity,omitempty"`
-	Message   string `json:"message"`
+	// FixedVersion is the lowest fixed version above the installed one, when an advisory lists one.
+	FixedVersion string `json:"fixedVersion,omitempty"`
+	License      string `json:"license,omitempty"`
+	// PackageKey links the violation to its entry in Report.Remediations.
+	PackageKey string `json:"packageKey,omitempty"`
+	// URL opens the finding in WideOwl when the application URL is known.
+	URL     string `json:"url,omitempty"`
+	Message string `json:"message"`
 }
 
 // Evaluation is the outcome of applying a policy to a release's open findings.
@@ -100,7 +114,9 @@ func Evaluate(p Policy, findings []Finding, now time.Time) Evaluation {
 		if _, ok := ev.BySeverity[sev]; !ok {
 			sev = "unknown"
 		}
-		v := Violation{FindingID: f.ID, Vuln: f.VulnerabilityID, Component: component(f), Severity: sev}
+		v := Violation{FindingID: f.ID, Vuln: f.VulnerabilityID, Component: component(f), Severity: sev,
+			FixedVersion: MinimumFixedVersion(f.Component.Version, f.FixedVersions),
+			PackageKey:   packageKey(f.Component.Purl, f.Component.Name)}
 		add := func(rule, msg string) {
 			v.Rule, v.Message = rule, msg
 			ev.Violations = append(ev.Violations, v)
@@ -149,9 +165,18 @@ func Evaluate(p Policy, findings []Finding, now time.Time) Evaluation {
 				component(f), int(now.Sub(f.FirstSeenAt).Hours()/24), f.FirstSeenAt.UTC().Format(time.DateOnly)))
 		}
 	}
-	ruleOrder := map[string]int{RuleExploitation: 0, RuleSeverity: 1, RuleOverdue: 2, RuleUntriaged: 3}
-	sort.SliceStable(ev.Violations, func(i, j int) bool {
-		a, b := ev.Violations[i], ev.Violations[j]
+	sortViolations(ev.Violations)
+	if ev.Violations == nil {
+		ev.Violations = []Violation{}
+	}
+	return ev
+}
+
+// sortViolations orders violations by rule, then severity, vulnerability and component.
+func sortViolations(vs []Violation) {
+	ruleOrder := map[string]int{RuleNoSBOM: -1, RuleExploitation: 0, RuleSeverity: 1, RuleOverdue: 2, RuleUntriaged: 3, RuleLicense: 4}
+	sort.SliceStable(vs, func(i, j int) bool {
+		a, b := vs[i], vs[j]
 		if ruleOrder[a.Rule] != ruleOrder[b.Rule] {
 			return ruleOrder[a.Rule] < ruleOrder[b.Rule]
 		}
@@ -163,15 +188,14 @@ func Evaluate(p Policy, findings []Finding, now time.Time) Evaluation {
 		}
 		return a.Component < b.Component
 	})
-	if ev.Violations == nil {
-		ev.Violations = []Violation{}
-	}
-	return ev
 }
 
 func fixHint(f Finding) string {
+	if mf := MinimumFixedVersion(f.Component.Version, f.FixedVersions); mf != "" {
+		return "; fixed in " + mf
+	}
 	if len(f.FixedVersions) == 0 {
-		return ""
+		return "; no fixed version published yet"
 	}
 	return "; fixed in " + strings.Join(f.FixedVersions, ", ")
 }

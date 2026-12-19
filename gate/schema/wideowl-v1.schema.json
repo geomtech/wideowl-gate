@@ -81,6 +81,40 @@
           "minimum": 0,
           "maximum": 365,
           "default": null
+        },
+        "licenses": { "$ref": "#/$defs/licenses" }
+      }
+    },
+    "licensePattern": {
+      "description": "An SPDX license identifier (or LicenseRef-...) compared case-insensitively. A trailing * matches any suffix, for example GPL-3.0* or AGPL-*.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9.+_-]*\\*?$"
+    },
+    "licenses": {
+      "description": "Licence rules applied to the release's components as declared in its SBOMs (the product's own component excluded). An SPDX expression passes when one of its OR alternatives passes; several licences listed without an expression must all pass. This compares declared SBOM data with your lists; it is not legal advice.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deny": {
+          "description": "Fail on components under any of these licences.",
+          "type": "array",
+          "maxItems": 200,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/licensePattern" }
+        },
+        "allow": {
+          "description": "When set, fail on components under any licence not in this list. deny takes precedence.",
+          "type": "array",
+          "maxItems": 200,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/licensePattern" }
+        },
+        "unknown": {
+          "description": "Also fail on components whose SBOM entry declares no licence.",
+          "type": "boolean",
+          "default": false
         }
       }
     }

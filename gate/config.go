@@ -60,6 +60,7 @@ type Policy struct {
 	UntriagedAfterDays               *int
 	RiskAcceptanceWaivesExploitation bool
 	WaitForMatching                  time.Duration
+	Licenses                         LicensePolicy
 }
 
 // Config is a validated .wideowl.yaml.
@@ -101,7 +102,7 @@ var compiledSchema = func() *jsonschema.Schema {
 
 // LoadConfig reads and validates a configuration file.
 func LoadConfig(path string) (*Config, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) // #nosec G304 -- the configuration path the pipeline passes; size-limited and schema-validated
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, configErr("%s not found. Create it (wideowl-gate init prints a starting point) or pass --config.", path)
@@ -161,6 +162,11 @@ func ParseConfig(name string, b []byte) (*Config, error) {
 				Exploitation       *string `json:"exploitation"`
 				Overdue            *bool   `json:"overdue"`
 				UntriagedAfterDays *int    `json:"untriaged_after_days"`
+				Licenses           *struct {
+					Deny    []string `json:"deny"`
+					Allow   []string `json:"allow"`
+					Unknown bool     `json:"unknown"`
+				} `json:"licenses"`
 			} `json:"fail_on"`
 			RiskAcceptanceWaivesExploitation *bool   `json:"risk_acceptance_waives_exploitation"`
 			WaitForMatching                  *string `json:"wait_for_matching"`
@@ -187,6 +193,9 @@ func ParseConfig(name string, b []byte) (*Config, error) {
 				c.Policy.Overdue = *fo.Overdue
 			}
 			c.Policy.UntriagedAfterDays = fo.UntriagedAfterDays
+			if l := fo.Licenses; l != nil {
+				c.Policy.Licenses = LicensePolicy{Deny: l.Deny, Allow: l.Allow, Unknown: l.Unknown}
+			}
 		}
 		if g.RiskAcceptanceWaivesExploitation != nil {
 			c.Policy.RiskAcceptanceWaivesExploitation = *g.RiskAcceptanceWaivesExploitation
@@ -287,6 +296,9 @@ gate:
     exploitation: signal        # signal (CISA KEV or your determination) | determined | off
     overdue: true               # remediation due date passed
     untriaged_after_days: 14    # still under_investigation (no VEX decision) after N days; null = off
+    # licenses:                 # licences declared in the SBOM (SPDX identifiers; trailing * = prefix)
+    #   deny: [AGPL-3.0*, GPL-3.0*]
+    #   unknown: false          # also fail on components with no licence
   # Exceptions are VEX statements and approved risk acceptances recorded in WideOwl, not entries here.
   risk_acceptance_waives_exploitation: false
   wait_for_matching: 5m

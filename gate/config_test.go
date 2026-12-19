@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +23,7 @@ func TestParseConfigDefaultsAndValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Policy != DefaultPolicy() || c.Organization != org || c.Product != prod {
+	if !reflect.DeepEqual(c.Policy, DefaultPolicy()) || c.Organization != org || c.Product != prod {
 		t.Fatalf("defaults: %+v", c)
 	}
 	c, err = ParseConfig("t", []byte(base(`api_url: https://wideowl.com/api

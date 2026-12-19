@@ -108,7 +108,7 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 			return err
 		}
 		if wait == 0 {
-			wait = time.Duration(1<<attempt)*time.Second + time.Duration(rand.Int64N(int64(500*time.Millisecond)))
+			wait = time.Duration(1<<attempt)*time.Second + time.Duration(rand.Int64N(int64(500*time.Millisecond))) // #nosec G404 -- retry jitter, not a secret
 		}
 		if err := sleep(ctx, wait); err != nil {
 			return deadline(path, last)
@@ -179,11 +179,14 @@ func (c *Client) once(ctx context.Context, hc *http.Client, ttl time.Duration, u
 
 // Release is the part of the API's Release object the gate reads.
 type Release struct {
-	ID          string `json:"id"`
-	ProductID   string `json:"productId"`
-	ProductName string `json:"productName"`
-	Version     string `json:"version"`
-	SBOMCount   int    `json:"sbomCount"`
+	ID          string    `json:"id"`
+	ProductID   string    `json:"productId"`
+	ProductName string    `json:"productName"`
+	Version     string    `json:"version"`
+	Status      string    `json:"status"`
+	ReleasedAt  *string   `json:"releasedAt"`
+	CreatedAt   time.Time `json:"createdAt"`
+	SBOMCount   int       `json:"sbomCount"`
 }
 
 // Summary is the part of the release vulnerability summary the gate reads.
@@ -205,20 +208,76 @@ func (c *Client) GetRelease(ctx context.Context, org, id string) (Release, error
 	return r, err
 }
 
-// FindRelease looks up one version among the product's releases (the list is not paginated).
-func (c *Client) FindRelease(ctx context.Context, org, product, version string) (*Release, error) {
+// ListReleases returns the product's releases (the list is not paginated).
+func (c *Client) ListReleases(ctx context.Context, org, product string) ([]Release, error) {
 	var l struct {
 		Items []Release `json:"items"`
 	}
 	if err := c.get(ctx, c.org(org)+"/products/"+url.PathEscape(product)+"/releases", nil, &l); err != nil {
 		return nil, err
 	}
-	for i := range l.Items {
-		if l.Items[i].Version == version {
-			return &l.Items[i], nil
+	return l.Items, nil
+}
+
+// FindRelease looks up one version among the product's releases.
+func (c *Client) FindRelease(ctx context.Context, org, product, version string) (*Release, error) {
+	items, err := c.ListReleases(ctx, org, product)
+	if err != nil {
+		return nil, err
+	}
+	for i := range items {
+		if items[i].Version == version {
+			return &items[i], nil
 		}
 	}
 	return nil, nil
+}
+
+// SBOM is the part of the API's Sbom object the gate reads.
+type SBOM struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+}
+
+// ListSBOMs returns the release's SBOM documents.
+func (c *Client) ListSBOMs(ctx context.Context, org, release string) ([]SBOM, error) {
+	var l struct {
+		Items []SBOM `json:"items"`
+	}
+	err := c.get(ctx, c.org(org)+"/releases/"+url.PathEscape(release)+"/sboms", nil, &l)
+	return l.Items, err
+}
+
+// GetGraph returns an SBOM's dependency graph (at most 5,000 nodes; Truncated says when cut).
+func (c *Client) GetGraph(ctx context.Context, org, sbom string) (Graph, error) {
+	var g Graph
+	err := c.get(ctx, c.org(org)+"/sboms/"+url.PathEscape(sbom)+"/graph", url.Values{"maxNodes": {"5000"}}, &g)
+	return g, err
+}
+
+// ErrTooManyComponents is returned by Components when the release has more than maxPages pages.
+var ErrTooManyComponents = errors.New("too many components")
+
+// Components returns the components of the release's processed SBOMs, at most maxPages pages of
+// 200.
+func (c *Client) Components(ctx context.Context, org, release string, maxPages int) ([]Component, error) {
+	q := url.Values{"limit": {"200"}}
+	var all []Component
+	for page := 0; page < maxPages; page++ {
+		var l struct {
+			Items      []Component `json:"items"`
+			NextCursor *string     `json:"nextCursor"`
+		}
+		if err := c.get(ctx, c.org(org)+"/releases/"+url.PathEscape(release)+"/components", q, &l); err != nil {
+			return nil, err
+		}
+		all = append(all, l.Items...)
+		if l.NextCursor == nil || *l.NextCursor == "" {
+			return all, nil
+		}
+		q.Set("cursor", *l.NextCursor)
+	}
+	return all, ErrTooManyComponents
 }
 
 func (c *Client) GetSummary(ctx context.Context, org, release string) (Summary, error) {
