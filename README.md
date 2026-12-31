@@ -36,7 +36,7 @@ approved, time-limited and audited.
 ## `.wideowl.yaml`
 
 ```yaml
-# yaml-language-server: $schema=https://wideowl.com/schemas/wideowl-v1.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/geomtech/wideowl-gate/v0.2.0/gate/schema/wideowl-v1.schema.json
 version: 1
 organization: 6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b   # Organization → API keys
 product: 7a9e0b1c-2d3e-4f50-9a1b-2c3d4e5f6a7b        # in the product's URL
@@ -57,7 +57,7 @@ gate:
 ```
 
 `wideowl-gate init --org <id> --product <id>` prints this file, `wideowl-gate validate` checks it
-and `wideowl-gate schema` prints the [JSON Schema](https://wideowl.com/schemas/wideowl-v1.schema.json).
+and `wideowl-gate schema` prints the [JSON Schema](https://raw.githubusercontent.com/geomtech/wideowl-gate/v0.2.0/gate/schema/wideowl-v1.schema.json).
 The file holds no secrets. Unknown keys are refused, and a file containing a WideOwl API key, even in
 a comment, is refused with an instruction to revoke the key.
 
