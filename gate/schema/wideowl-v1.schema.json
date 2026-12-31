@@ -20,7 +20,7 @@
       "$ref": "#/$defs/uuid"
     },
     "api_url": {
-      "description": "API base URL, for example https://wideowl.com/api. The WIDEOWL_API_URL environment variable overrides it. HTTPS only; credentials in the URL are refused.",
+      "description": "API base URL, for example https://app.wideowl.com/api. The WIDEOWL_API_URL environment variable overrides it. HTTPS only; credentials in the URL are refused.",
       "type": "string",
       "maxLength": 300,
       "pattern": "^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$"

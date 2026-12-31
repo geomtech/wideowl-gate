@@ -47,7 +47,7 @@ func (e *TimeoutError) Error() string { return e.Msg }
 
 // Client calls the WideOwl REST API with an API key.
 type Client struct {
-	BaseURL    string // e.g. https://wideowl.com/api (without /v1)
+	BaseURL    string // e.g. https://app.wideowl.com/api (without /v1)
 	APIKey     string
 	UserAgent  string
 	HTTP       *http.Client
