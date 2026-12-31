@@ -24,8 +24,8 @@ Resilience Act).
 
 A CISA KEV listing is a signal that a vulnerability is exploited somewhere, not evidence that your
 product is exploited. Record your own determination on the finding in WideOwl. If a vulnerability
-in your product is actively exploited, Article 14(1) of the CRA requires a notification. The gate
-reports unassessed exploitation signals but notifies no one.
+in your product is actively exploited and the product is within the scope of the CRA, Article 14(1)
+requires a notification. The gate reports unassessed exploitation signals but notifies no one.
 
 **Actionable** findings are open findings, minus those with a VEX status of `not_affected` or `fixed`
 and those with an approved, unexpired risk acceptance. A risk acceptance does not waive the
@@ -40,7 +40,7 @@ approved, time-limited and audited.
 version: 1
 organization: 6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b   # Organization → API keys
 product: 7a9e0b1c-2d3e-4f50-9a1b-2c3d4e5f6a7b        # in the product's URL
-api_url: https://wideowl.com/api
+api_url: https://app.wideowl.com/api
 gate:
   fail_on:
     severity: high              # critical | high | medium | low | off
@@ -61,6 +61,9 @@ and `wideowl-gate schema` prints the [JSON Schema](https://wideowl.com/schemas/w
 The file holds no secrets. Unknown keys are refused, and a file containing a WideOwl API key, even in
 a comment, is refused with an instruction to revoke the key.
 
+Use the API URL of the environment that holds your product. The examples use the production URL.
+With a staging account, use `https://staging.wideowl.com/api` and a key issued by staging.
+
 ## What developers see
 
 Every run prints, for each violation, why it breaks the policy and the lowest fixed version above
@@ -69,7 +72,7 @@ all of them:
 
 ```text
 [Severity threshold] CVE-2022-24999 in qs@6.7.0: severity high is at or above the high threshold; fixed in 6.7.3
-    https://wideowl.com/go/orgs/<org>/findings/<finding>
+    https://app.wideowl.com/go/orgs/<org>/findings/<finding>
 
 How to fix:
   qs 6.7.0 → 6.7.3 (fixes CVE-2022-24999; via express@4.17.0; npm)
@@ -242,4 +245,5 @@ This repository is exported from the WideOwl application repository, where the g
 against the full API (`scripts/export-gate.sh`). Changes made here directly are overwritten by
 the next export.
 
-Copyright 2026 GeomTech. Licensed under the [Apache License 2.0](LICENSE).
+Copyright 2026 GeomTech. Licensed under the [Apache License 2.0](LICENSE). The binaries include
+third-party software listed, with its licences, in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

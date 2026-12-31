@@ -256,7 +256,7 @@ func schemaMessage(err error) string {
 // credentials, no query or fragment. Plain HTTP is allowed only to a loopback host (local stacks).
 func ValidateAPIURL(raw string) (string, error) {
 	if raw == "" {
-		return "", configErr("no API URL: set WIDEOWL_API_URL or api_url in .wideowl.yaml (for example https://wideowl.com/api)")
+		return "", configErr("no API URL: set WIDEOWL_API_URL or api_url in .wideowl.yaml (for example https://app.wideowl.com/api)")
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
@@ -287,7 +287,7 @@ func ExampleConfig(org, product string) string {
 version: 1
 organization: ` + org + `   # Organization ID (Organization → API keys)
 product: ` + product + `        # Product ID (in the product's URL)
-# api_url: https://wideowl.com/api      # or set WIDEOWL_API_URL
+# api_url: https://app.wideowl.com/api  # use your environment's URL or set WIDEOWL_API_URL
 
 gate:
   fail_on:

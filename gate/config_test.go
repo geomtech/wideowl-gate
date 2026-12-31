@@ -120,7 +120,11 @@ func TestLoadConfigFileErrors(t *testing.T) {
 }
 
 func TestExampleConfigIsValid(t *testing.T) {
-	c, err := ParseConfig("init", []byte(ExampleConfig(org, prod)))
+	example := ExampleConfig(org, prod)
+	if !strings.Contains(example, "$schema="+SchemaURL) || !strings.Contains(example, "# api_url: https://app.wideowl.com/api") {
+		t.Fatalf("example must point at the canonical schema and production API: %s", example)
+	}
+	c, err := ParseConfig("init", []byte(example))
 	if err != nil {
 		t.Fatal(err)
 	}

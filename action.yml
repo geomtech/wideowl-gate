@@ -11,7 +11,7 @@ inputs:
     description: WideOwl API key with the data:read scope. Pass it from a secret.
     required: true
   api-url:
-    description: API base URL, for example https://wideowl.com/api. Defaults to api_url in .wideowl.yaml.
+    description: API base URL, for example https://app.wideowl.com/api. Defaults to api_url in .wideowl.yaml.
     required: false
     default: ""
   release-version:
